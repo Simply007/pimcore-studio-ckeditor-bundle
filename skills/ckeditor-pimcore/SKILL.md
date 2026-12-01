@@ -19,8 +19,9 @@ allowed-tools:
   - Grep
 metadata:
   author: Ondřej Chrastina
-  version: 0.1.0
+  version: 0.2.0
   package: simply007/ckeditor-studio-bundle
+  bundle-version: "0.3.1"
   verified-on: "Pimcore 2026.3, Studio UI 2026.3.4, CKEditor 49.1"
 ---
 
@@ -48,12 +49,24 @@ host PHP usually lacks Pimcore's extensions.
 
 ## Install and configure
 
+**Enable exactly one editor bundle.** Studio has one `wysiwyg.editor` slot and
+no arbitration (the last `override()` wins), so CKEditor and Pimcore's own
+editor bundles (Quill, the Pimcore WYSIWYG Editor, TinyMCE) must not run side
+by side. The 2026 skeleton ships Quill; remove it first:
+
 ```bash
+composer remove pimcore/quill-bundle
+# remove Pimcore\Bundle\QuillBundle\PimcoreQuillBundle from config/bundles.php
 composer require simply007/ckeditor-studio-bundle
 bin/console pimcore:bundle:enable CKEditorStudioBundle
 bin/console assets:install public --symlink --relative
 bin/console cache:clear
 ```
+
+Both editors store plain HTML in the same fields, so existing content stays.
+Check a load, save and reload round trip on real content before switching a
+live project. This applies to data object fields and document editables alike
+(the editmode iframe bootstraps plugins the same way).
 
 Configuration lives under `ckeditor_studio` (for example
 `config/packages/ckeditor_studio.yaml`); every key is optional. **Every change
@@ -62,17 +75,14 @@ browser at runtime).
 
 ```yaml
 ckeditor_studio:
-  editor: ckeditor          # ckeditor (default) | quill | default
   license_key: '%env(CKEDITOR_LICENSE_KEY)%'   # empty: licenseKey 'GPL'
   toolbar: ['undo', 'redo', '|', 'heading', '|', 'bold', 'italic', 'link', 'insertTable', '|', 'sourceEditing']
 ```
 
-- `editor`: `ckeditor` is this bundle; `quill` keeps the editor that
-  `pimcore/quill-bundle` registered (falls back to CKEditor with a console
-  warning when that bundle is not enabled); `default` is the editor Studio
-  itself registers when no editor bundle is installed. Editor bundles can stay
-  enabled side by side; this one value decides, for data object fields and
-  document editables alike (the editmode iframe reads the same app config).
+- No `editor` key: `ckeditor_studio.editor` (`ckeditor` | `quill` |
+  `default`) was deprecated in 0.3.0 and is ignored; remove it when upgrading
+  from 0.2. It goes away in 0.4.0. Which editor runs is decided by which
+  editor bundle is enabled.
 - `toolbar`: replaces the whole default list. Items need a plugin in the
   committed build: Essentials, Paragraph, Heading, Bold, Italic, Underline,
   Alignment, Link, List, Indent, BlockQuote, Table, Image, ImageResize,
@@ -103,16 +113,18 @@ Data object fields without `height` cap at 70% of the viewport.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `<code>` / `<pre>` gone after save, no error | `Wysiwyg::save()` runs Pimcore's html sanitizer, which does not allow them | Keep code features off the toolbar, or extend `framework.html_sanitizer` for `pimcore.wysiwyg_sanitizer` (check with `debug:config framework html_sanitizer`) |
-| Editor not CKEditor after install | Build not published, or `editor` config | `assets:install`, `cache:clear`, check `ckeditorStudio.editor` in `data-app-config` on `/pimcore-studio/` |
-| Link dropped on selected text has no `pimcore_id` | Known limitation: the link command sets only `href` | Drop with a collapsed selection |
+| Editor not CKEditor after install | Another editor bundle is still enabled (its `override()` ran last), or the build is not published | Keep only this editor bundle in `config/bundles.php`, then `assets:install` and `cache:clear`; check that `ckeditorStudio` is in `data-app-config` on `/pimcore-studio/` |
+| Deprecation notice for `ckeditor_studio.editor` | Config left over from 0.2 | Remove the key; enabling the bundle is the selection |
+| Link dropped on selected text has no `pimcore_id` | Bundle older than 0.3.1 | `composer update simply007/ckeditor-studio-bundle` (0.3.1 links the selected text and keeps `pimcore_id` / `pimcore_type`) |
 | Layout breaks next to the AI panel in documents | The docked panel narrows the iframe content, not the viewport | Layouts that adapt to width (auto-fit grids, flex wrap, container queries) |
 | "bundle" means two things | Symfony bundle (this) vs CKEditor Cloud Services editor bundle (`ckeditor-bundle` skill) | Do not load `ckeditor-bundle` for this |
 
 ## Verify
 
 On `/pimcore-studio/`, the `data-app-config` attribute holds `ckeditorStudio`
-with the expected `editor`, toolbar and gates (never print key values). Then
-in Studio: a data object wysiwyg field and a document editable both show
-CKEditor; open and close a record without edits and it stays unmodified;
-drag an asset in and the image carries `pimcore_id` and `pimcore_type="asset"`;
-save and reload, the content is unchanged.
+with the expected toolbar and gates (never print key values). Then in Studio:
+a data object wysiwyg field and a document editable both show CKEditor; open
+and close a record without edits and it stays unmodified; drag an asset in and
+the image carries `pimcore_id` and `pimcore_type="asset"`; select some text,
+drop a document on it, and the selected text becomes a link with `pimcore_id`
+and `pimcore_type="document"`; save and reload, the content is unchanged.

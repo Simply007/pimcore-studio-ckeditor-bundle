@@ -25,12 +25,12 @@ registry.override({ component: MyEditor, name: componentConfig.wysiwyg.editor.na
 - `override` takes ONE object `{ component, name }` (some docs show two
   arguments: wrong for 2026.3).
 - Service id is `serviceIds['App/ComponentRegistry/ComponentRegistry']`.
-- No arbitration: the last `override()` wins. Order is deterministic: Studio
-  registers its built-in editor first, then plugin modules initialize in
-  ascending plugin `priority`. This bundle uses a probe plugin at -1000
-  (records the built-in editor) and the selector at 1000 (applies
-  `ckeditor_studio.editor`). See `assets/studio/js/src/plugins.ts` and
-  `modules/ckeditor-editor/index.tsx`.
+- No arbitration: the last `override()` wins. Studio registers its built-in
+  editor first, then plugin modules initialize in ascending plugin `priority`.
+  Like Pimcore's own editor bundles, this bundle simply overrides the slot in
+  its module's `onInit` (`modules/ckeditor-editor/index.tsx`) and expects to
+  be the only editor bundle enabled. Up to 0.2 it ran a probe plugin and a
+  config-driven selector; 0.3.0 removed both.
 - Document editables render in the editmode iframe; tag the entry point
   provider for it too. The provider is the same class as for the main UI
   (see `config/studio_ui.yaml`):
@@ -43,9 +43,10 @@ Simply007\CKEditorStudioBundle\Webpack\WebpackEntryPointProvider:
 ```
 
   Plugins bootstrap in the iframe the same way and `appConfig` is readable there.
-- A third editor bundle that also selects at runtime must coordinate
-  priorities with this one (-1000 and 1000), or set `ckeditor_studio.editor`
-  so this bundle steps aside.
+- Another editor bundle: write it the same way (override in `onInit`) and
+  document that only one editor bundle may be enabled. Runtime selection
+  between installed editors needs arbitration Studio does not have yet (see
+  "Open upstream asks").
 
 ## The props contract
 
@@ -93,6 +94,18 @@ Payload `info.type` (`asset`, ...) and `info.data` (`id`, `fullPath`,
 - Other assets, documents (page, hardlink, link), objects: `<a href pimcore_id pimcore_type="asset|document|object">`.
 - Insert through `editor.data.toModel(editor.data.processor.toView(html))` so
   GHS applies; escape every attribute.
+- Selected text (non-collapsed selection): inserting HTML would replace the
+  text, and the `link` command takes only a URL. Run `link` and, in the same
+  `model.change()`, set `htmlA = { attributes: { pimcore_id, pimcore_type } }`
+  on the linked text nodes, merging with what GHS already holds. One undo
+  step; unlinking removes both, because GHS couples `htmlA` to `linkHref`. See
+  `insertElementLink` in `editor.tsx` and `pimcore-reference.ts`.
+- Studio drags are native drag and drop with `effectAllowed: 'move'` and the
+  element as `application/json`. CKEditor answers foreign drags with
+  `dropEffect: 'copy'`, which makes the browser cancel the drop: answer Studio
+  drags with the effect they allow (`studio-drop.ts`). Move the caret to the
+  drop point before `onDrop` runs, except when the drop lands on the selection
+  or its edge, or the selected text is lost.
 
 ## 5. Runtime config
 
