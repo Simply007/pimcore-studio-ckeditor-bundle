@@ -423,9 +423,8 @@ Backend prerequisites beyond the key, with pointers:
 
 ## Limitations
 
-- Editor selection relies on plugin priorities (this bundle at -1000 and 1000). An
-  editor bundle that also uses an extreme priority could still race it; Studio itself
-  has no slot arbitration (see
+- One editor bundle at a time: Studio has a single `wysiwyg.editor` slot and no
+  arbitration between editor bundles (see "Editor bundles", and
   [issue #2](https://github.com/Simply007/pcdd26-pimcore-ai-guidepost/issues/2) for the
   upstream angle). Per-class or per-field editor choice is not implemented.
 - Document editables are identified from the editmode iframe DOM
