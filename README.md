@@ -42,6 +42,10 @@ premium locally"). Experiment log on the agent skills used to build it: see
 - Asset/document/object drag and drop inserts images and links with `pimcore_id` /
   `pimcore_type` attributes, also when dropped onto selected text; `GeneralHtmlSupport`
   keeps those attributes (plus class/id/style) in the data.
+- Extends Pimcore's wysiwyg sanitizer so the markup CKEditor writes survives a save:
+  tables and block images (`<figure>`, `<figcaption>`), code (`<pre>`, `<code>`) and
+  image `width` / `height`. Pimcore's list was made for Quill and drops these with
+  their content.
 
 ## How it works
 

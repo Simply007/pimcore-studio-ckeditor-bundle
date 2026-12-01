@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * CKEditor integration bundle for Pimcore Studio.
+ *
+ * Licensed GPL-2.0-or-later.
+ */
+
+namespace Simply007\CKEditorStudioBundle\Tests\DependencyInjection\Compiler;
+
+use PHPUnit\Framework\TestCase;
+use Simply007\CKEditorStudioBundle\DependencyInjection\Compiler\WysiwygSanitizerPass;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
+
+/**
+ * Builds the sanitizer the way FrameworkBundle does for Pimcore's
+ * `pimcore.wysiwyg_sanitizer` (allowElement() calls from Pimcore's default.yaml,
+ * shortened to the elements that matter here) and feeds it CKEditor markup.
+ */
+final class WysiwygSanitizerPassTest extends TestCase
+{
+    private const TABLE = '<figure class="table"><table><tbody><tr><td>cell</td></tr></tbody></table></figure>';
+    private const IMAGE = '<figure class="image image_resized" style="width:50%;"><img src="/a.jpg" alt="x" width="800" height="600" pimcore_id="5" pimcore_type="asset"><figcaption>Caption</figcaption></figure>';
+    private const CODE = '<pre><code class="language-php">echo 1;</code></pre>';
+
+    public function testWithoutThePassPimcoreDropsCKEditorMarkup(): void
+    {
+        $sanitizer = $this->sanitizer(false);
+
+        self::assertSame('', $sanitizer->sanitize(self::TABLE));
+        self::assertSame('', $sanitizer->sanitize(self::IMAGE));
+        self::assertSame('', $sanitizer->sanitize(self::CODE));
+    }
+
+    public function testTablesSurvive(): void
+    {
+        self::assertSame(self::TABLE, $this->sanitizer(true)->sanitize(self::TABLE));
+    }
+
+    public function testBlockImagesKeepFigureCaptionSizeAndReference(): void
+    {
+        $out = $this->sanitizer(true)->sanitize(self::IMAGE);
+
+        self::assertStringContainsString('<figure class="image image_resized" style="width:50%;">', $out);
+        self::assertStringContainsString('width="800"', $out);
+        self::assertStringContainsString('height="600"', $out);
+        self::assertStringContainsString('pimcore_id="5"', $out);
+        self::assertStringContainsString('pimcore_type="asset"', $out);
+        self::assertStringContainsString('<figcaption>Caption</figcaption>', $out);
+    }
+
+    public function testCodeSurvives(): void
+    {
+        self::assertSame(self::CODE, $this->sanitizer(true)->sanitize(self::CODE));
+    }
+
+    public function testScriptsAreStillDropped(): void
+    {
+        self::assertSame('<p>ok</p>', $this->sanitizer(true)->sanitize('<p>ok</p><script>alert(1)</script>'));
+    }
+
+    public function testNoSanitizerConfiguredIsANoOp(): void
+    {
+        $container = new ContainerBuilder();
+        (new WysiwygSanitizerPass())->process($container);
+
+        self::assertFalse($container->hasDefinition(WysiwygSanitizerPass::CONFIG_SERVICE_ID));
+    }
+
+    private function sanitizer(bool $withPass): HtmlSanitizer
+    {
+        $container = new ContainerBuilder();
+        $container->register(WysiwygSanitizerPass::CONFIG_SERVICE_ID, HtmlSanitizerConfig::class)
+            ->setPublic(true)
+            ->addMethodCall('allowAttribute', ['pimcore_id', '*'], true)
+            ->addMethodCall('allowAttribute', ['pimcore_type', '*'], true)
+            ->addMethodCall('allowRelativeMedias', [true], true)
+            ->addMethodCall('allowElement', ['p', ['class', 'style', 'id']], true)
+            ->addMethodCall('allowElement', ['table', ['class', 'style']], true)
+            ->addMethodCall('allowElement', ['tbody', ['class', 'id', 'style']], true)
+            ->addMethodCall('allowElement', ['tr', ['class', 'id', 'style']], true)
+            ->addMethodCall('allowElement', ['td', ['class', 'id', 'style']], true)
+            ->addMethodCall('allowElement', ['img', ['class', 'id', 'alt', 'style', 'src']], true);
+
+        if ($withPass) {
+            (new WysiwygSanitizerPass())->process($container);
+        }
+        $container->compile();
+
+        /** @var HtmlSanitizerConfig $config */
+        $config = $container->get(WysiwygSanitizerPass::CONFIG_SERVICE_ID);
+
+        return new HtmlSanitizer($config);
+    }
+}

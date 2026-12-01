@@ -74,8 +74,16 @@ on external changes; skip external resets entirely while RTC is active.
 - Editables are rows in `documents_editables` keyed by document, name and
   type; the template's editable names are the page schema.
 - `Wysiwyg::save()` sanitizes through `html_sanitizer.sanitizer.pimcore.wysiwyg_sanitizer`
-  (symfony/html-sanitizer). Allowed: tables, lists, links, spans with
-  class/style. Dropped silently: `code`, `pre`.
+  (symfony/html-sanitizer). Pimcore's list (made for Quill) allows tables,
+  lists, links and spans with class/style, but not `figure`, `figcaption`,
+  `pre`, `code` or `img` width/height, and a disallowed element goes with its
+  content: CKEditor tables (`figure.table`) and block images vanish. This
+  bundle's `WysiwygSanitizerPass` appends `allowElement()` calls to
+  `html_sanitizer.config.pimcore.wysiwyg_sanitizer`. A later call replaces an
+  element's attribute list, including attributes Pimcore allowed globally with
+  `allowAttribute()`, so the `img` entry repeats `pimcore_id` / `pimcore_type`.
+  A YAML entry in a bundle's `config/pimcore/config.yaml` does not work for
+  `img`: Pimcore's core config loads after it and wins.
 - GHS rule this bundle uses to keep Pimcore markup:
 
 ```js

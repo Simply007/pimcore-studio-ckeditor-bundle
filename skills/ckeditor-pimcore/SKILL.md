@@ -112,7 +112,7 @@ Data object fields without `height` cap at 70% of the viewport.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `<code>` / `<pre>` gone after save, no error | `Wysiwyg::save()` runs Pimcore's html sanitizer, which does not allow them | Keep code features off the toolbar, or extend `framework.html_sanitizer` for `pimcore.wysiwyg_sanitizer` (check with `debug:config framework html_sanitizer`) |
+| Tables, block images or `<pre>` / `<code>` gone after save, no error | `Wysiwyg::save()` runs Pimcore's html sanitizer, whose allow list lacks `figure`, `figcaption`, `pre`, `code` and `img` width/height; it drops a disallowed element with its content | Bundle 0.3.2 or later extends the list (`WysiwygSanitizerPass`). For other markup, extend `framework.html_sanitizer` for `pimcore.wysiwyg_sanitizer` (check with `debug:config framework html_sanitizer`) |
 | Editor not CKEditor after install | Another editor bundle is still enabled (its `override()` ran last), or the build is not published | Keep only this editor bundle in `config/bundles.php`, then `assets:install` and `cache:clear`; check that `ckeditorStudio` is in `data-app-config` on `/pimcore-studio/` |
 | Deprecation notice for `ckeditor_studio.editor` | Config left over from 0.2 | Remove the key; enabling the bundle is the selection |
 | Link dropped on selected text has no `pimcore_id` | Bundle older than 0.3.1 | `composer update simply007/ckeditor-studio-bundle` (0.3.1 links the selected text and keeps `pimcore_id` / `pimcore_type`) |
