@@ -78,12 +78,16 @@ on external changes; skip external resets entirely while RTC is active.
   lists, links and spans with class/style, but not `figure`, `figcaption`,
   `pre`, `code` or `img` width/height, and a disallowed element goes with its
   content: CKEditor tables (`figure.table`) and block images vanish. This
-  bundle's `WysiwygSanitizerPass` appends `allowElement()` calls to
-  `html_sanitizer.config.pimcore.wysiwyg_sanitizer`. A later call replaces an
-  element's attribute list, including attributes Pimcore allowed globally with
-  `allowAttribute()`, so the `img` entry repeats `pimcore_id` / `pimcore_type`.
-  A YAML entry in a bundle's `config/pimcore/config.yaml` does not work for
-  `img`: Pimcore's core config loads after it and wins.
+  bundle's `WysiwygSanitizerPass` (0.3.2) only adds: it extends an existing
+  `allowElement()` call in place (`img` gets `width` / `height`) and inserts the
+  missing elements right after the last `allowElement()`, so `drop_elements`,
+  `block_elements` and `allow_attributes` (Pimcore's global `pimcore_id` /
+  `pimcore_type`) still apply after it. Watch out: `allowElement()` replaces an
+  element's attribute list, including attributes allowed earlier with
+  `allowAttribute()`. A YAML entry in a bundle's `config/pimcore/config.yaml`
+  does not work for `img`: Pimcore's core config loads after it and wins. The
+  application's `config/packages` loads last and does work (the workaround for
+  0.3.1 and older is in the README).
 - GHS rule this bundle uses to keep Pimcore markup:
 
 ```js
