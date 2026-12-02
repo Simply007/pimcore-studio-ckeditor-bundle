@@ -57,6 +57,14 @@ final class WysiwygSanitizerPassTest extends TestCase
         self::assertSame(self::CODE, $this->sanitizer()->sanitize(self::CODE));
     }
 
+    public function testAlignedHeadingsKeepTheirAlignment(): void
+    {
+        $html = '<h2 style="text-align:center;">Title</h2>';
+
+        self::assertSame('<h2>Title</h2>', $this->sanitizer([], false)->sanitize($html));
+        self::assertSame($html, $this->sanitizer()->sanitize($html));
+    }
+
     public function testScriptsAreStillDropped(): void
     {
         self::assertSame('<p>ok</p>', $this->sanitizer()->sanitize('<p>ok</p><script>alert(1)</script>'));

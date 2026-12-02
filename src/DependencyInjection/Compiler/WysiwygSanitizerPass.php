@@ -27,6 +27,8 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  *   Support) lost their text.
  * - `width` / `height` on `img`: CKEditor writes the intrinsic size to avoid
  *   layout shift.
+ * - `style` on `h2` to `h4`: Alignment writes `text-align` there (Pimcore allows
+ *   only `class` and `id` on headings), so aligned headings lost their alignment.
  *
  * The pass only adds. It works on the `allowElement()` calls FrameworkBundle
  * registered from the merged config:
@@ -60,6 +62,9 @@ final class WysiwygSanitizerPass implements CompilerPassInterface
         'pre' => ['class', 'spellcheck'],
         'code' => ['class'],
         'img' => ['width', 'height'],
+        'h2' => ['style'],
+        'h3' => ['style'],
+        'h4' => ['style'],
     ];
 
     public function process(ContainerBuilder $container): void

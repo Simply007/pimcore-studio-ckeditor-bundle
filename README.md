@@ -43,9 +43,9 @@ premium locally"). Experiment log on the agent skills used to build it: see
   `pimcore_type` attributes, also when dropped onto selected text; `GeneralHtmlSupport`
   keeps those attributes (plus class/id/style) in the data.
 - Extends Pimcore's wysiwyg sanitizer so the markup CKEditor writes survives a save:
-  tables and block images (`<figure>`, `<figcaption>`), code (`<pre>`, `<code>`) and
-  image `width` / `height`. Pimcore's list was made for Quill and drops these with
-  their content.
+  tables and block images (`<figure>`, `<figcaption>`), code (`<pre>`, `<code>`),
+  image `width` / `height` and heading alignment. Pimcore's list was made for Quill
+  and drops these, elements with their content.
 
 ## How it works
 
@@ -98,10 +98,10 @@ bundle first (see "Editor bundles").
 
 - **Pimcore's wysiwyg sanitizer was made for Quill.** Every save of a wysiwyg field
   or editable runs `pimcore.wysiwyg_sanitizer`, and its allow list has no `figure`,
-  `figcaption`, `pre` or `code`, and no `width` / `height` on images. The sanitizer
-  drops a disallowed element **with its content**, without an error: CKEditor tables
-  (`<figure class="table">`), block images with captions and code blocks vanish on
-  save. From 0.3.2 the bundle extends the list for you (it only adds, see
+  `figcaption`, `pre` or `code`, no `width` / `height` on images and no `style` on
+  headings. The sanitizer drops a disallowed element **with its content**, without an
+  error: CKEditor tables (`<figure class="table">`), block images with captions and
+  code blocks vanish on save, and aligned headings lose their alignment. From 0.3.2 the bundle extends the list for you (it only adds, see
   `WysiwygSanitizerPass`); on 0.3.1 and older, add this to your application config:
 
   ```yaml
@@ -116,6 +116,9 @@ bundle first (see "Editor bundles").
             pre: ['class', 'spellcheck']
             code: ['class']
             img: ['class', 'id', 'alt', 'style', 'src', 'width', 'height']
+            h2: ['class', 'id', 'style']
+            h3: ['class', 'id', 'style']
+            h4: ['class', 'id', 'style']
   ```
 
   Anything else you allow in the editor (General HTML Support, Source editing) must
