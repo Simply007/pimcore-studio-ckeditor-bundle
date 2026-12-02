@@ -42,6 +42,10 @@ premium locally"). Experiment log on the agent skills used to build it: see
 - Asset/document/object drag and drop inserts images and links with `pimcore_id` /
   `pimcore_type` attributes, also when dropped onto selected text; `GeneralHtmlSupport`
   keeps those attributes (plus class/id/style) in the data.
+- Extends Pimcore's wysiwyg sanitizer so the markup CKEditor writes survives a save:
+  tables and block images (`<figure>`, `<figcaption>`), code (`<pre>`, `<code>`),
+  image `width` / `height` and heading alignment. Pimcore's list was made for Quill
+  and drops these, elements with their content.
 
 ## How it works
 
@@ -89,6 +93,42 @@ bin/console cache:clear
 
 Then open Studio: every wysiwyg field renders CKEditor. Disable any other editor
 bundle first (see "Editor bundles").
+
+### Good to know before you switch
+
+- **Pimcore's wysiwyg sanitizer was made for Quill.** Every save of a wysiwyg field
+  or editable runs `pimcore.wysiwyg_sanitizer`, and its allow list has no `figure`,
+  `figcaption`, `pre` or `code`, no `width` / `height` on images and no `style` on
+  headings. The sanitizer drops a disallowed element **with its content**, without an
+  error: CKEditor tables (`<figure class="table">`), block images with captions and
+  code blocks vanish on save, and aligned headings lose their alignment. From 0.3.2 the bundle extends the list for you (it only adds, see
+  `WysiwygSanitizerPass`); on 0.3.1 and older, add this to your application config:
+
+  ```yaml
+  # config/packages/html_sanitizer.yaml
+  framework:
+    html_sanitizer:
+      sanitizers:
+        pimcore.wysiwyg_sanitizer:
+          allow_elements:
+            figure: ['class', 'style', 'id']
+            figcaption: ['class', 'id']
+            pre: ['class', 'spellcheck']
+            code: ['class']
+            img: ['class', 'id', 'alt', 'style', 'src', 'width', 'height']
+            h2: ['class', 'id', 'style']
+            h3: ['class', 'id', 'style']
+            h4: ['class', 'id', 'style']
+  ```
+
+  Anything else you allow in the editor (General HTML Support, Source editing) must
+  also be on that list, or it is gone after the next save. Check the list with
+  `bin/console debug:config framework html_sanitizer`.
+- **One editor bundle at a time** (see "Editor bundles").
+- **Round-trip real content** (load, save, reload) before switching a live project.
+- **An image that references a missing asset is removed on save.** Seen on Pimcore
+  2026.3 with an `<img pimcore_id pimcore_type="asset">` whose asset did not exist;
+  it is not the sanitizer (the same markup with an existing asset survives).
 
 ## Configuration
 
@@ -477,8 +517,12 @@ public/studio/build/<id>/    Committed frontend build (entrypoints.json consumed
 - Versioning: pin `pimcore/studio-ui-bundle` (composer) and
   `@pimcore/studio-ui-bundle` (npm) to the same minor line; the frontend consumes
   Studio's SDK types at build time and its module federation remote at runtime.
-- Releases are git tags (`v0.1.0` first). CI runs `php -l`, the TypeScript check and
-  the production build on every push.
+- Releases are git tags (`v0.1.0` first). CI runs `php -l`, the PHP unit tests, the
+  TypeScript check, the frontend unit tests and the production build on every push.
+- PHP unit tests: `composer install --working-dir=tests` once, then
+  `tests/vendor/bin/phpunit -c tests/phpunit.xml.dist`. They need only PHPUnit and
+  two Symfony components, not Pimcore. Frontend unit tests: `npm test` in
+  `assets/studio/`.
 - `TESTING.md` is the runtime test plan written against the guidepost demo stack;
   `SKILL-FINDINGS.md` records what the agent skills used to build the bundle got
   right and wrong.
