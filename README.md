@@ -124,6 +124,14 @@ bundle first (see "Editor bundles").
   Anything else you allow in the editor (General HTML Support, Source editing) must
   also be on that list, or it is gone after the next save. Check the list with
   `bin/console debug:config framework html_sanitizer`.
+
+  **Check it:** `bin/console ckeditor-studio:doctor` compares the merged sanitizer
+  config (Pimcore's defaults, this bundle's additions, your `framework.html_sanitizer`
+  config) with the markup the editor writes, lists what a save would remove, and exits
+  with 1 when something is missing (usable in CI or a deploy check). Studio reports the
+  same: the editor logs a console warning once per page, and admins see a notice above
+  every editor with a link to this section. Source editing and the General HTML Support
+  "keep any element" rule have no fixed markup, so they are not checked.
 - **One editor bundle at a time** (see "Editor bundles").
 - **Round-trip real content** (load, save, reload) before switching a live project.
 - **An image that references a missing asset is removed on save.** Seen on Pimcore

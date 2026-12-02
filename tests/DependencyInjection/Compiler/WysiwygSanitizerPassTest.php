@@ -11,14 +11,13 @@ namespace Simply007\CKEditorStudioBundle\Tests\DependencyInjection\Compiler;
 
 use PHPUnit\Framework\TestCase;
 use Simply007\CKEditorStudioBundle\DependencyInjection\Compiler\WysiwygSanitizerPass;
+use Simply007\CKEditorStudioBundle\Tests\PimcoreSanitizer;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
-use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 /**
- * Builds `pimcore.wysiwyg_sanitizer` from Pimcore's real default config
- * (fixture: `tests/fixtures/pimcore-wysiwyg-sanitizer.php`) the way FrameworkBundle
- * does, and feeds it CKEditor markup.
+ * Feeds CKEditor markup to `pimcore.wysiwyg_sanitizer` built from Pimcore's real
+ * default config (see PimcoreSanitizer).
  */
 final class WysiwygSanitizerPassTest extends TestCase
 {
@@ -104,33 +103,6 @@ final class WysiwygSanitizerPassTest extends TestCase
      */
     private function sanitizer(array $appConfig = [], bool $withPass = true): HtmlSanitizer
     {
-        /** @var array{allow_attributes: array<string, string>, allow_elements: array<string, list<string>|string>} $pimcore */
-        $pimcore = require __DIR__ . '/../../fixtures/pimcore-wysiwyg-sanitizer.php';
-        $allowElements = array_merge($pimcore['allow_elements'], $appConfig['allow_elements'] ?? []);
-
-        // Same call order as FrameworkExtension::registerHtmlSanitizerConfiguration().
-        $container = new ContainerBuilder();
-        $definition = $container->register(WysiwygSanitizerPass::CONFIG_SERVICE_ID, HtmlSanitizerConfig::class)->setPublic(true);
-        foreach ($allowElements as $element => $attributes) {
-            $definition->addMethodCall('allowElement', [$element, $attributes], true);
-        }
-        foreach ($appConfig['drop_elements'] ?? [] as $element) {
-            $definition->addMethodCall('dropElement', [$element], true);
-        }
-        foreach ($pimcore['allow_attributes'] as $attribute => $elements) {
-            $definition->addMethodCall('allowAttribute', [$attribute, $elements], true);
-        }
-        $definition->addMethodCall('allowRelativeLinks', [true], true);
-        $definition->addMethodCall('allowRelativeMedias', [true], true);
-
-        if ($withPass) {
-            (new WysiwygSanitizerPass())->process($container);
-        }
-        $container->compile();
-
-        /** @var HtmlSanitizerConfig $config */
-        $config = $container->get(WysiwygSanitizerPass::CONFIG_SERVICE_ID);
-
-        return new HtmlSanitizer($config);
+        return new HtmlSanitizer(PimcoreSanitizer::config($appConfig, $withPass));
     }
 }

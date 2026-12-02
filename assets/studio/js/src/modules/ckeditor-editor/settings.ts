@@ -9,6 +9,7 @@
  * apply, which match the previous hardcoded behavior.
  */
 import { appConfig } from '@pimcore/studio-ui-bundle/app'
+import { parseSanitizerReport, type SanitizerReport } from './sanitizer-notice'
 
 export interface CKEditorStudioPremiumSettings {
   ai: {
@@ -34,12 +35,15 @@ export interface CKEditorStudioSettings {
   hasLicenseKey: boolean
   toolbar: string[]
   premium: CKEditorStudioPremiumSettings
+  /** What Pimcore's wysiwyg sanitizer removes on save (PHP SanitizerCheck). */
+  sanitizer: SanitizerReport
 }
 
 /** Shape of the `ckeditorStudio` app config key as the PHP provider emits it. */
 interface CKEditorStudioAppConfig {
   licenseKey?: string | null
   toolbar?: unknown
+  sanitizer?: unknown
   premium?: {
     ai?: { enabled?: boolean, config?: Record<string, unknown>, container?: string }
     realtimeCollaboration?: { enabled?: boolean, tokenUrl?: string | null, webSocketUrl?: string | null }
@@ -78,6 +82,7 @@ export const getStudioSettings = (): CKEditorStudioSettings => {
     licenseKey: configuredKey ?? 'GPL',
     hasLicenseKey: configuredKey !== null,
     toolbar: isToolbarConfig(raw.toolbar) ? raw.toolbar : DEFAULT_TOOLBAR,
+    sanitizer: parseSanitizerReport(raw.sanitizer),
     premium: {
       ai: {
         enabled: raw.premium?.ai?.enabled === true,

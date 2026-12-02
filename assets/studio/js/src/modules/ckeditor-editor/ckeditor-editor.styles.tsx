@@ -2,6 +2,18 @@ import { createStyles } from 'antd-style'
 
 export const useStyles = createStyles(({ css, token }) => {
   return {
+    'sanitizer-notice': css`
+      flex-shrink: 0;
+      padding: ${token.paddingXXS}px ${token.paddingXS}px;
+      font-size: ${token.fontSizeSM}px;
+      color: ${token.colorWarningText};
+      background-color: ${token.colorWarningBg};
+      border-bottom: 1px solid ${token.colorWarningBorder};
+
+      a {
+        text-decoration: underline;
+      }
+    `,
     editor: css`
       border: 1px solid ${token.colorBorder};
       border-radius: ${token.borderRadius}px;

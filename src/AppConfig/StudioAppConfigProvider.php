@@ -12,6 +12,9 @@ namespace Simply007\CKEditorStudioBundle\AppConfig;
 
 use Simply007\CKEditorStudioBundle\CloudServices\CloudServicesTokenGenerator;
 use Simply007\CKEditorStudioBundle\Controller\CloudServicesTokenController;
+use Simply007\CKEditorStudioBundle\Sanitizer\EditorMarkup;
+use Simply007\CKEditorStudioBundle\Sanitizer\SanitizerCheck;
+use Simply007\CKEditorStudioBundle\Sanitizer\SanitizerGap;
 use Pimcore\Bundle\StudioUiBundle\AppConfig\AppConfigProviderInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -41,6 +44,7 @@ final class StudioAppConfigProvider implements AppConfigProviderInterface
         private readonly string $cloudServicesWebSocketUrl,
         private readonly CloudServicesTokenGenerator $tokenGenerator,
         private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly SanitizerCheck $sanitizerCheck,
     ) {
     }
 
@@ -72,6 +76,13 @@ final class StudioAppConfigProvider implements AppConfigProviderInterface
                 // null = not configured = frontend falls back to licenseKey 'GPL'.
                 'licenseKey' => $this->licenseKey === '' ? null : $this->licenseKey,
                 'toolbar' => array_values($this->toolbar),
+                // What Pimcore's wysiwyg sanitizer would remove on save (empty when the
+                // config keeps everything). The editor warns in the console and shows a
+                // notice to admins; `bin/console ckeditor-studio:doctor` prints the same.
+                'sanitizer' => [
+                    'gaps' => array_map(static fn (SanitizerGap $gap): array => $gap->toArray(), $this->sanitizerCheck->gaps()),
+                    'docsUrl' => EditorMarkup::DOCS_URL,
+                ],
                 'premium' => [
                     'ai' => [
                         'enabled' => (bool) ($ai['enabled'] ?? false),
