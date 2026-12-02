@@ -28,22 +28,29 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  * - `width` / `height` on `img`: CKEditor writes the intrinsic size to avoid
  *   layout shift.
  *
- * The pass appends `allowElement()` calls to the sanitizer config service. Calls
- * run in order and a later call for an element replaces the earlier attribute
- * list, so this works whatever order the YAML config was merged in (Pimcore's
- * core config loads after bundle config, so a bundle YAML entry for `img` would
- * lose). Every other allowed element stays as Pimcore and the application set it.
+ * The pass only adds. It works on the `allowElement()` calls FrameworkBundle
+ * registered from the merged config:
+ *
+ * - An element that is already allowed keeps its attributes, and gets ours on top
+ *   (the call is updated in place). An element allowed with every attribute
+ *   (`'*'`) stays that way.
+ * - A missing element gets a new call right after the last `allowElement()`, so
+ *   everything configured after it still applies: `block_elements`,
+ *   `drop_elements` and `allow_attributes` (Pimcore allows `pimcore_id` /
+ *   `pimcore_type` on every element that way).
+ *
+ * So the application's own `framework.html_sanitizer` config still wins: to keep
+ * an element out, list it under `drop_elements` or `block_elements`.
+ *
+ * Not a YAML file in `config/pimcore/`: Pimcore's core config loads after bundle
+ * config, so a bundle entry for `img` would be replaced by Pimcore's.
  */
 final class WysiwygSanitizerPass implements CompilerPassInterface
 {
     public const CONFIG_SERVICE_ID = 'html_sanitizer.config.pimcore.wysiwyg_sanitizer';
 
     /**
-     * Elements CKEditor writes that Pimcore's list lacks. `img` repeats Pimcore's
-     * attributes in full, because an allowElement() call replaces the list. That
-     * includes `pimcore_id` / `pimcore_type`: Pimcore allows them on every element
-     * through allowAttribute(), which a later allowElement() for `img` overrides,
-     * and without them an asset image loses its reference.
+     * Elements and attributes CKEditor writes that Pimcore's list lacks.
      *
      * @var array<string, list<string>>
      */
@@ -52,7 +59,7 @@ final class WysiwygSanitizerPass implements CompilerPassInterface
         'figcaption' => ['class', 'id'],
         'pre' => ['class', 'spellcheck'],
         'code' => ['class'],
-        'img' => ['class', 'id', 'alt', 'style', 'src', 'width', 'height', 'pimcore_id', 'pimcore_type'],
+        'img' => ['width', 'height'],
     ];
 
     public function process(ContainerBuilder $container): void
@@ -62,8 +69,46 @@ final class WysiwygSanitizerPass implements CompilerPassInterface
         }
 
         $definition = $container->getDefinition(self::CONFIG_SERVICE_ID);
-        foreach (self::ALLOW_ELEMENTS as $element => $attributes) {
-            $definition->addMethodCall('allowElement', [$element, $attributes], true);
+        $definition->setMethodCalls(self::extendCalls($definition->getMethodCalls()));
+    }
+
+    /**
+     * @param list<array{0: string, 1?: array<int|string, mixed>, 2?: bool}> $calls
+     *
+     * @return list<array{0: string, 1?: array<int|string, mixed>, 2?: bool}>
+     */
+    public static function extendCalls(array $calls): array
+    {
+        $insertAfter = -1;
+        foreach ($calls as $index => $call) {
+            if ('allowElement' === $call[0] || 'allowSafeElements' === $call[0] || 'allowStaticElements' === $call[0]) {
+                $insertAfter = $index;
+            }
         }
+
+        $missing = [];
+        foreach (self::ALLOW_ELEMENTS as $element => $attributes) {
+            $last = null;
+            foreach ($calls as $index => $call) {
+                if ('allowElement' === $call[0] && ($call[1][0] ?? null) === $element) {
+                    $last = $index;
+                }
+            }
+
+            if (null === $last) {
+                $missing[] = ['allowElement', [$element, $attributes], true];
+                continue;
+            }
+
+            $existing = $calls[$last][1][1] ?? [];
+            if ('*' === $existing) {
+                continue;
+            }
+            $calls[$last][1][1] = array_values(array_unique([...(array) $existing, ...$attributes]));
+        }
+
+        array_splice($calls, $insertAfter + 1, 0, $missing);
+
+        return array_values($calls);
     }
 }

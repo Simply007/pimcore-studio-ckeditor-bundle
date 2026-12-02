@@ -23,7 +23,13 @@ jobs:
       - name: Validate composer.json
         run: composer validate --strict --no-check-lock
       - name: Lint PHP
-        run: find src -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find src tests -path tests/vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+      # The unit tests need only PHPUnit and two Symfony components, not Pimcore:
+      # tests/composer.json installs them apart from the bundle's own dependencies.
+      - name: Install test tools
+        run: composer install --working-dir=tests --no-interaction --no-progress
+      - name: Unit tests
+        run: tests/vendor/bin/phpunit -c tests/phpunit.xml.dist
 
   frontend:
     name: Frontend

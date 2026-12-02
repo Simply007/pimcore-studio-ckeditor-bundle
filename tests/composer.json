@@ -1,0 +1,21 @@
+{
+    "name": "simply007/ckeditor-studio-bundle-tests",
+    "description": "Dev tools for the bundle's PHP unit tests. Kept apart from the root composer.json so the tests run without installing Pimcore.",
+    "type": "project",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.3",
+        "phpunit/phpunit": "^12.0",
+        "symfony/dependency-injection": "^7.3",
+        "symfony/html-sanitizer": "^7.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Simply007\\CKEditorStudioBundle\\DependencyInjection\\Compiler\\": "../src/DependencyInjection/Compiler/",
+            "Simply007\\CKEditorStudioBundle\\Tests\\": "./"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -7,3 +7,6 @@ Thumbs.db
 # Composer
 /vendor/
 /composer.lock
+/tests/vendor/
+/tests/composer.lock
+/tests/.phpunit.cache/

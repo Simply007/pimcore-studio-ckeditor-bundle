@@ -16,33 +16,33 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 /**
- * Builds the sanitizer the way FrameworkBundle does for Pimcore's
- * `pimcore.wysiwyg_sanitizer` (allowElement() calls from Pimcore's default.yaml,
- * shortened to the elements that matter here) and feeds it CKEditor markup.
+ * Builds `pimcore.wysiwyg_sanitizer` from Pimcore's real default config
+ * (fixture: `tests/fixtures/pimcore-wysiwyg-sanitizer.php`) the way FrameworkBundle
+ * does, and feeds it CKEditor markup.
  */
 final class WysiwygSanitizerPassTest extends TestCase
 {
     private const TABLE = '<figure class="table"><table><tbody><tr><td>cell</td></tr></tbody></table></figure>';
     private const IMAGE = '<figure class="image image_resized" style="width:50%;"><img src="/a.jpg" alt="x" width="800" height="600" pimcore_id="5" pimcore_type="asset"><figcaption>Caption</figcaption></figure>';
-    private const CODE = '<pre><code class="language-php">echo 1;</code></pre>';
+    private const CODE = '<pre><code class="language-php">echo 1;</code></pre><p>use <code>x</code></p>';
 
     public function testWithoutThePassPimcoreDropsCKEditorMarkup(): void
     {
-        $sanitizer = $this->sanitizer(false);
+        $sanitizer = $this->sanitizer([], false);
 
         self::assertSame('', $sanitizer->sanitize(self::TABLE));
         self::assertSame('', $sanitizer->sanitize(self::IMAGE));
-        self::assertSame('', $sanitizer->sanitize(self::CODE));
+        self::assertSame('<p>use </p>', $sanitizer->sanitize(self::CODE));
     }
 
     public function testTablesSurvive(): void
     {
-        self::assertSame(self::TABLE, $this->sanitizer(true)->sanitize(self::TABLE));
+        self::assertSame(self::TABLE, $this->sanitizer()->sanitize(self::TABLE));
     }
 
     public function testBlockImagesKeepFigureCaptionSizeAndReference(): void
     {
-        $out = $this->sanitizer(true)->sanitize(self::IMAGE);
+        $out = $this->sanitizer()->sanitize(self::IMAGE);
 
         self::assertStringContainsString('<figure class="image image_resized" style="width:50%;">', $out);
         self::assertStringContainsString('width="800"', $out);
@@ -54,12 +54,33 @@ final class WysiwygSanitizerPassTest extends TestCase
 
     public function testCodeSurvives(): void
     {
-        self::assertSame(self::CODE, $this->sanitizer(true)->sanitize(self::CODE));
+        self::assertSame(self::CODE, $this->sanitizer()->sanitize(self::CODE));
     }
 
     public function testScriptsAreStillDropped(): void
     {
-        self::assertSame('<p>ok</p>', $this->sanitizer(true)->sanitize('<p>ok</p><script>alert(1)</script>'));
+        self::assertSame('<p>ok</p>', $this->sanitizer()->sanitize('<p>ok</p><script>alert(1)</script>'));
+    }
+
+    public function testImgAttributesFromTheApplicationAreKept(): void
+    {
+        $out = $this->sanitizer(['allow_elements' => ['img' => ['class', 'id', 'alt', 'style', 'src', 'loading']]])
+            ->sanitize('<img src="/a.jpg" loading="lazy" width="10" height="20">');
+
+        self::assertStringContainsString('loading="lazy"', $out);
+        self::assertStringContainsString('width="10"', $out);
+    }
+
+    public function testTheApplicationCanStillDropAnElement(): void
+    {
+        self::assertSame('', $this->sanitizer(['drop_elements' => ['figure']])->sanitize(self::TABLE));
+    }
+
+    public function testAnElementAllowedWithEveryAttributeStaysThatWay(): void
+    {
+        $calls = WysiwygSanitizerPass::extendCalls([['allowElement', ['img', '*'], true]]);
+
+        self::assertSame(['img', '*'], $calls[0][1]);
     }
 
     public function testNoSanitizerConfiguredIsANoOp(): void
@@ -70,20 +91,29 @@ final class WysiwygSanitizerPassTest extends TestCase
         self::assertFalse($container->hasDefinition(WysiwygSanitizerPass::CONFIG_SERVICE_ID));
     }
 
-    private function sanitizer(bool $withPass): HtmlSanitizer
+    /**
+     * @param array{allow_elements?: array<string, list<string>>, drop_elements?: list<string>} $appConfig
+     */
+    private function sanitizer(array $appConfig = [], bool $withPass = true): HtmlSanitizer
     {
+        /** @var array{allow_attributes: array<string, string>, allow_elements: array<string, list<string>|string>} $pimcore */
+        $pimcore = require __DIR__ . '/../../fixtures/pimcore-wysiwyg-sanitizer.php';
+        $allowElements = array_merge($pimcore['allow_elements'], $appConfig['allow_elements'] ?? []);
+
+        // Same call order as FrameworkExtension::registerHtmlSanitizerConfiguration().
         $container = new ContainerBuilder();
-        $container->register(WysiwygSanitizerPass::CONFIG_SERVICE_ID, HtmlSanitizerConfig::class)
-            ->setPublic(true)
-            ->addMethodCall('allowAttribute', ['pimcore_id', '*'], true)
-            ->addMethodCall('allowAttribute', ['pimcore_type', '*'], true)
-            ->addMethodCall('allowRelativeMedias', [true], true)
-            ->addMethodCall('allowElement', ['p', ['class', 'style', 'id']], true)
-            ->addMethodCall('allowElement', ['table', ['class', 'style']], true)
-            ->addMethodCall('allowElement', ['tbody', ['class', 'id', 'style']], true)
-            ->addMethodCall('allowElement', ['tr', ['class', 'id', 'style']], true)
-            ->addMethodCall('allowElement', ['td', ['class', 'id', 'style']], true)
-            ->addMethodCall('allowElement', ['img', ['class', 'id', 'alt', 'style', 'src']], true);
+        $definition = $container->register(WysiwygSanitizerPass::CONFIG_SERVICE_ID, HtmlSanitizerConfig::class)->setPublic(true);
+        foreach ($allowElements as $element => $attributes) {
+            $definition->addMethodCall('allowElement', [$element, $attributes], true);
+        }
+        foreach ($appConfig['drop_elements'] ?? [] as $element) {
+            $definition->addMethodCall('dropElement', [$element], true);
+        }
+        foreach ($pimcore['allow_attributes'] as $attribute => $elements) {
+            $definition->addMethodCall('allowAttribute', [$attribute, $elements], true);
+        }
+        $definition->addMethodCall('allowRelativeLinks', [true], true);
+        $definition->addMethodCall('allowRelativeMedias', [true], true);
 
         if ($withPass) {
             (new WysiwygSanitizerPass())->process($container);
