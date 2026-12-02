@@ -1,9 +1,12 @@
-import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { type WysiwygEditorRef, type WysiwygProps, WysiwygContext } from '@pimcore/studio-ui-bundle/modules/wysiwyg'
 import { toCssDimension } from '@pimcore/studio-ui-bundle/utils'
 import { type DragAndDropInfo } from '@pimcore/studio-ui-bundle/components'
 import { useStyles } from './ckeditor-editor.styles'
 import Editor, { type EditorType } from './editor'
+import { getStudioSettings } from './settings'
+import { noticeText, warnOnce, type SanitizerReport } from './sanitizer-notice'
+import { useUser } from '@pimcore/studio-ui-bundle/modules/auth'
 
 /** Upper bound for data object fields that configure no height, as a viewport share. */
 const DATA_OBJECT_MAX_VIEWPORT_SHARE = 0.7
@@ -83,6 +86,11 @@ export const CKEditorEditor = forwardRef<WysiwygEditorRef, WysiwygProps>(({
 }, ref): React.JSX.Element => {
   const editorRef = useRef<WysiwygEditorRef>(null)
   const { styles } = useStyles()
+  const sanitizerReport = getStudioSettings().sanitizer
+
+  useEffect(() => {
+    warnOnce(sanitizerReport)
+  }, [])
 
   // Pimcore spreads the full field definition into the wysiwyg component for
   // data object fields, so the field identity arrives at runtime although it is
@@ -127,6 +135,7 @@ export const CKEditorEditor = forwardRef<WysiwygEditorRef, WysiwygProps>(({
       ref={ wrapperRef }
       style={ { maxWidth: toCssDimension(width), maxHeight } }
     >
+      <SanitizerNotice report={ sanitizerReport } />
       <Editor
         defaultValue={ value ?? '' }
         editorConfig={ ckeditorConfig }
@@ -142,6 +151,48 @@ export const CKEditorEditor = forwardRef<WysiwygEditorRef, WysiwygProps>(({
     </div>
   )
 })
+
+/**
+ * True for Studio admins. The document editmode iframe may not have Studio's
+ * user store; there the hook throws on every render, and the notice stays hidden.
+ */
+function useIsAdmin (): boolean {
+  try {
+    return useUser().isAdmin === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Admins only: Pimcore's wysiwyg sanitizer config removes markup this editor
+ * writes, so content is lost on save. Editors cannot change that config, so
+ * they only get the console warning.
+ */
+function SanitizerNotice ({ report }: { report: SanitizerReport }): React.JSX.Element | null {
+  const { styles } = useStyles()
+  const isAdmin = useIsAdmin()
+  const text = noticeText(report)
+  if (!isAdmin || text === null) {
+    return null
+  }
+  return (
+    <div
+      className={ styles['sanitizer-notice'] }
+      role="alert"
+    >
+      { text }{ ' ' }
+      { report.docsUrl !== null && (
+        <a
+          href={ report.docsUrl }
+          rel="noopener noreferrer"
+          target="_blank"
+        >How to fix it</a>
+      ) }
+      { ' ' }(visible to admins only; details: <code>bin/console ckeditor-studio:doctor</code>)
+    </div>
+  )
+}
 
 function resolveFieldName (props: Record<string, unknown>): string | undefined {
   const combined = props.combinedFieldName

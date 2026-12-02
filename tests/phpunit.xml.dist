@@ -8,6 +8,8 @@
     <testsuites>
         <testsuite name="unit">
             <directory>DependencyInjection</directory>
+            <directory>Sanitizer</directory>
+            <directory>Command</directory>
         </testsuite>
     </testsuites>
 </phpunit>

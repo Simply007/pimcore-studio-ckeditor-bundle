@@ -9,6 +9,14 @@ services:
       - { name: 'pimcore_studio_ui.webpack_entry_point_provider' }
       - { name: 'pimcore_studio_ui.webpack_entry_point_provider.document_editor_iframe' }
 
+  # Compares the effective wysiwyg sanitizer config with the markup the editor writes.
+  Simply007\CKEditorStudioBundle\Sanitizer\SanitizerCheck:
+    arguments:
+      $config: '@?html_sanitizer.config.pimcore.wysiwyg_sanitizer'
+
+  # bin/console ckeditor-studio:doctor
+  Simply007\CKEditorStudioBundle\Command\DoctorCommand: ~
+
   # Surfaces license key, toolbar preset and premium gates to the Studio frontend
   # (merged into the data-app-config attribute on the Studio shell page).
   Simply007\CKEditorStudioBundle\AppConfig\StudioAppConfigProvider:
